@@ -34,6 +34,7 @@ localStorage.setItem('chessId',myId);
 const newS=()=>({b:START.split(''),turn:'w',castle:'KQkq',ep:-1});
 const col=p=>p==='.'?null:p===p.toUpperCase()?'w':'b';
 const ins=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const count=b=>b.filter(p=>p!=='.').length;
 function attacked(s,sq,by){
  const r=sq/8|0,c=sq%8,pr=by==='w'?r+1:r-1;
  for(const dc of[-1,1])if(ins(pr,c+dc)&&s.b[pr*8+c+dc]===(by==='w'?'P':'p'))return 1;
@@ -41,48 +42,7 @@ function attacked(s,sq,by){
   if(ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'N':'n'))return 1;
  for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++)
   if((dr||dc)&&ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'K':'k'))return 1;
- const groups=[[[-1,0],[1,0],[0,-1],[0,1],'rq'],[[-1,-1],[-1,1],[1,-1],[1,1],'bq']];
- for(const g of groups)for(let i=0;i<4;i++){
-  let nr=r+g[i][0],nc=c+g[i][1];
-  while(ins(nr,nc)){const p=s.b[nr*8+nc];
-   if(p!=='.'){if(col(p)===by&&g[4].includes(p.toLowerCase()))return 1;break;}
-   nr+=g[i][0];nc+=g[i][1];}}
- return 0;
-}
-function pseudo(s){
- const ms=[],me=s.turn;
- for(let i=0;i<64;i++){const p=s.b[i];
-  if(p==='.'||col(p)!==me)continue;
-  const r=i/8|0,c=i%8,t=p.toLowerCase();
-  const add=(to,x)=>ms.push(Object.assign({from:i,to,piece:p,captured:s.b[to]},x));
-  if(t==='p'){
-   const d=me==='w'?-1:1,last=me==='w'?0:7,one=(r+d)*8+c;
-   if(ins(r+d,c)&&s.b[one]==='.'){add(one,{promo:r+d===last});
-    if(r===(me==='w'?6:1)&&s.b[(r+2*d)*8+c]==='.')add((r+2*d)*8+c,{dbl:1});}
-   for(const dc of[-1,1]){if(!ins(r+d,c+dc))continue;const to=(r+d)*8+c+dc;
-    if(s.b[to]!=='.'&&col(s.b[to])!==me)add(to,{promo:r+d===last});
-    else if(to===s.ep)add(to,{epCap:1,captured:'p'});}
-  }else if(t==='n'||t==='k'){
-   const steps=t==='n'?[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
-    :[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
-   for(const[dr,dc]of steps){if(!ins(r+dr,c+dc))continue;const to=(r+dr)*8+c+dc;
-    if(s.b[to]==='.'||col(s.b[to])!==me)add(to);}
-   if(t==='k'){const en=me==='w'?'b':'w',h=me==='w'?60:4;
-    if(i===h&&!attacked(s,h,en)){
-     if(s.castle.includes(me==='w'?'K':'k')&&s.b[h+1]==='.'&&s.b[h+2]==='.'&&!attacked(s,h+1,en)&&!attacked(s,h+2,en))add(h+2,{castle:'K'});
-     if(s.castle.includes(me==='w'?'Q':'q')&&s.b[h-1]==='.'&&s.b[h-2]==='.'&&s.b[h-3]==='.'&&!attacked(s,h-1,en)&&!attacked(s,h-2,en))add(h-2,{castle:'Q'});}}
-  }else{
-   let dirs=[];
-   if(t!=='b')dirs=dirs.concat([[-1,0],[1,0],[0,-1],[0,1]]);
-   if(t!=='r')dirs=dirs.concat([[-1,-1],[-1,1],[1,-1],[1,1]]);
-   for(const[dr,dc]of dirs){let nr=r+dr,nc=c+dc;
-    while(ins(nr,nc)){const to=nr*8+nc;
-     if(s.b[to]==='.')add(to);
-     else{if(col(s.b[to])!==me)add(to);break;}
-     nr+=dr;nc+=dc;}}
-  }}
- return ms;
-}function apply(s,m){
+ const groups=[[[-1,0],[1,0],[0,-1],[0,1]function apply(s,m){
  const n={b:s.b.slice(),turn:s.turn==='w'?'b':'w',castle:s.castle,ep:m.dbl?(m.from+m.to)/2:-1};
  n.b[m.from]='.';n.b[m.to]=m.promo?(s.turn==='w'?'Q':'q'):m.piece;
  if(m.epCap)n.b[m.to+(s.turn==='w'?8:-8)]='.';
@@ -106,16 +66,32 @@ function beep(f){if(!sound)return;try{
  g.gain.setValueAtTime(.18,ctx.currentTime);
  g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);
  o.start();o.stop(ctx.currentTime+.12);}catch(e){}}
+function antilVoice(){
+ const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ar'));
+ return vs.find(v=>/male|hamed|naayf|shakir|tarik|maged/i.test(v.name))
+  ||vs.find(v=>!/female|salma|amira|hoda|zeina|laila/i.test(v.name))||vs[0];
+}
 function play(m){
- if(m.captured&&m.captured!=='.'&&sound){try{
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance('عنتيل المحلة');
-  u.lang='ar-EG';u.pitch=.8;speechSynthesis.speak(u);}catch(e){}}
- else beep(check(S)?990:520);
+ if(m.captured&&m.captured!=='.'){
+  setTimeout(()=>{msg.textContent='عنتيل المحلة 🔥';},60);
+  setTimeout(draw,1400);
+  if(sound)try{
+   speechSynthesis.cancel();speechSynthesis.resume();
+   const u=new SpeechSynthesisUtterance('عنتيل المحلة');
+   u.lang='ar-EG';u.rate=.9;u.pitch=.45;u.volume=1;
+   const v=antilVoice();if(v)u.voice=v;
+   speechSynthesis.speak(u);
+  }catch(e){}
+ }else beep(check(S)?990:520);
 }
 function toggleSound(){sound=!sound;
  document.getElementById('soundBtn').textContent=sound?'🔊 الصوت':'🔇 الصوت';
- if(!sound&&window.speechSynthesis)speechSynthesis.cancel();}
+ if(sound)play({captured:'p'});
+ else if(window.speechSynthesis)speechSynthesis.cancel();}
+if(window.speechSynthesis){
+ speechSynthesis.getVoices();
+ speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();
+}
 function draw(){
  boardEl.innerHTML='';
  const hints=sel===null?[]:legal(S).filter(m=>m.from===sel).map(m=>m.to);
@@ -187,7 +163,11 @@ async function joinRoom(){
   timer=setInterval(async()=>{
    if(S.turn===my)return;
    try{const s=await get('/chess/'+room+'/state');
-    if(s&&s.b!==S.b.join('')){S=deser(s);sel=null;beep(520);draw();}}catch(e){}
+    if(s&&s.b!==S.b.join('')){
+     const captured=count(s.b.split(''))<count(S.b);
+     S=deser(s);sel=null;draw();
+     play({captured:captured?'p':'.'});
+    }}catch(e){}
   },1500);
  }catch(e){msg.textContent='معرفش يتصل، شغل النت';}
 }
@@ -198,4 +178,4 @@ function setMode(m){mode=m;clearInterval(timer);
  msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';}
 function resetGame(){S=newS();sel=null;draw();if(mode==='online'&&room)push();}
 setMode('bot');
-</script></body></html>
+</script></body></html>,'rq'],[[-1,-1],[-1,1],[1
