@@ -38,7 +38,7 @@ input{width:110px;text-align:center}
 </select>
 </div>
 </div>
-<div id="onlineBox">
+<div id="onlineBox" style="display:none">
 <input id="room" placeholder="كود الغرفة">
 <button onclick="joinRoom()">ادخل الغرفة</button>
 </div>
@@ -46,48 +46,57 @@ input{width:110px;text-align:center}
 <div id="board"></div>
 
 <script>
-const firebaseConfig = {
-  apiKey: "AIzaSyCirrDqoKulyD2jTYiClczUdBGGsS-hgHo",
-  authDomain: "kish-y.firebaseapp.com",
-  databaseURL: "https://kish-y-default-rtdb.firebaseio.com",
-  projectId: "kish-y",
-  storageBucket: "kish-y.firebasestorage.app",
-  messagingSenderId: "397286024764",
-  appId: "1:397286024764:web:305e7a41d2194345230539"
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+const boardEl=document.getElementById('board'), msg=document.getElementById('msg');
+
+if(typeof Chess==='undefined'){
+  msg.textContent='مكتبة الشطرنج محملتش، شغل النت وافتح اللعبة في Chrome';
+  throw new Error('Chess not loaded');
+}
+
+let db=null;
+try{
+  firebase.initializeApp({
+    apiKey: "AIzaSyCirrDqoKulyD2jTYiClczUdBGGsS-hgHo",
+    authDomain: "kish-y.firebaseapp.com",
+    databaseURL: "https://kish-y-default-rtdb.firebaseio.com",
+    projectId: "kish-y",
+    storageBucket: "kish-y.firebasestorage.app",
+    messagingSenderId: "397286024764",
+    appId: "1:397286024764:web:305e7a41d2194345230539"
+  });
+  db=firebase.database();
+}catch(e){ db=null; }
 
 const PIECES={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 let game=new Chess(), selected=null, myColor='w', roomRef=null;
 let mode='bot', soundOn=true;
-const boardEl=document.getElementById('board'), msg=document.getElementById('msg');
 
 let myId=localStorage.getItem('chessId');
 if(!myId){ myId='p'+Math.random().toString(36).slice(2,9); localStorage.setItem('chessId',myId); }
 
-// ---------- الصوت ----------
 let audioCtx=null;
 function beep(freq,dur){
   if(!soundOn) return;
-  if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
-  const o=audioCtx.createOscillator(), g=audioCtx.createGain();
-  o.frequency.value=freq; o.connect(g); g.connect(audioCtx.destination);
-  g.gain.setValueAtTime(0.18,audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
-  o.start(); o.stop(audioCtx.currentTime+dur);
+  try{
+    if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.frequency.value=freq; o.connect(g); g.connect(audioCtx.destination);
+    g.gain.setValueAtTime(0.18,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
+    o.start(); o.stop(audioCtx.currentTime+dur);
+  }catch(e){}
 }
 function speak(text){
   if(!soundOn) return;
-  speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(text);
-  u.lang='ar-EG';
-  u.rate=0.95;
-  u.pitch=0.8;
-  speechSynthesis.speak(u);
+  try{
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='ar-EG'; u.rate=0.95; u.pitch=0.8;
+    speechSynthesis.speak(u);
+  }catch(e){}
 }
 function playSound(move){
-  if(move && move.captured){ speak('عنتيل المحلة'); }
+  if(move && move.captured) speak('عنتيل المحلة');
   else if(game.in_checkmate()){ beep(880,.25); setTimeout(()=>beep(1174,.35),180); }
   else if(game.in_check()) beep(990,.18);
   else beep(520,.09);
@@ -95,15 +104,13 @@ function playSound(move){
 function toggleSound(){
   soundOn=!soundOn;
   document.getElementById('soundBtn').textContent=soundOn?'🔊 شغال':'🔇 مقفول';
-  if(!soundOn) speechSynthesis.cancel();
+  if(!soundOn && window.speechSynthesis) speechSynthesis.cancel();
   if(soundOn) beep(660,.1);
 }
 function toggleSettings(){
   const s=document.getElementById('settings');
   s.style.display=s.style.display==='block'?'none':'block';
 }
-
-// ---------- الوضع ----------
 function setMode(m){
   mode=m;
   document.getElementById('onlineBox').style.display=m==='online'?'block':'none';
@@ -111,8 +118,6 @@ function setMode(m){
   resetGame();
   msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';
 }
-
-// ---------- الرسم ----------
 function draw(){
   boardEl.innerHTML='';
   const pos=game.board();
@@ -140,7 +145,6 @@ function draw(){
   else if(mode==='bot')msg.textContent=(game.in_check()?'كش! ':'')+(game.turn()==='w'?'دورك ♙':'البوت بيفكر 🤖');
   else if(roomRef)msg.textContent=(game.in_check()?'كش! ':'')+'دور '+(game.turn()==='w'?'الأبيض ♙':'الأسود ♟')+' | انت '+(myColor==='w'?'الأبيض':'الأسود');
 }
-
 function tap(sq){
   if(mode==='online'&&!roomRef){msg.textContent='ادخل غرفة الاول';return;}
   if(game.turn()!==myColor){msg.textContent=mode==='bot'?'استنى البوت يلعب 🤖':'استنى دور صاحبك ⏳';return;}
@@ -149,7 +153,7 @@ function tap(sq){
     selected=null;
     if(move){
       playSound(move);
-      if(mode==='online')roomRef.child('fen').set(game.fen());
+      if(mode==='online'&&roomRef)roomRef.child('fen').set(game.fen());
       draw();
       if(mode==='bot'&&!game.game_over())setTimeout(botMove,500);
       return;
@@ -157,3 +161,92 @@ function tap(sq){
   }
   const piece=game.get(sq);
   selected=(piece&&piece.color===game.turn())?sq:null;
+  draw();
+}
+const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+function evaluate(){
+  let score=0;
+  game.board().flat().forEach(cell=>{
+    if(cell)score+=cell.color==='b'?VAL[cell.type]:-VAL[cell.type];
+  });
+  return score;
+}
+function minimax(depth,alpha,beta,maximizing){
+  if(depth===0||game.game_over()){
+    if(game.in_checkmate())return maximizing?-99999:99999;
+    return evaluate();
+  }
+  const moves=game.moves();
+  if(maximizing){
+    let best=-Infinity;
+    for(const m of moves){
+      game.move(m);
+      best=Math.max(best,minimax(depth-1,alpha,beta,false));
+      game.undo();
+      alpha=Math.max(alpha,best);
+      if(beta<=alpha)break;
+    }
+    return best;
+  }else{
+    let best=Infinity;
+    for(const m of moves){
+      game.move(m);
+      best=Math.min(best,minimax(depth-1,alpha,beta,true));
+      game.undo();
+      beta=Math.min(beta,best);
+      if(beta<=alpha)break;
+    }
+    return best;
+  }
+}
+function botMove(){
+  const moves=game.moves({verbose:true});
+  if(!moves.length)return;
+  let chosen;
+  if(document.getElementById('level').value==='easy'){
+    chosen=moves[Math.floor(Math.random()*moves.length)];
+  }else{
+    let best=-Infinity;
+    for(const m of moves){
+      game.move(m);
+      const score=minimax(2,-Infinity,Infinity,false);
+      game.undo();
+      if(score>best){best=score;chosen=m;}
+    }
+  }
+  const move=game.move({from:chosen.from,to:chosen.to,promotion:'q'});
+  playSound(move);
+  draw();
+}
+function claim(color){
+  return new Promise(resolve=>{
+    roomRef.child(color).transaction(cur=>{
+      if(cur===null||cur===myId)return myId;
+      return;
+    },(err,committed)=>resolve(committed));
+  });
+}
+async function joinRoom(){
+  if(!db){msg.textContent='الأونلاين مش شغال، اتأكد ان النت شغال';return;}
+  const code=document.getElementById('room').value.trim();
+  if(!code){msg.textContent='اكتب كود غرفة الاول، اي رقم';return;}
+  roomRef=db.ref('chess/'+code);
+  if(await claim('white'))myColor='w';
+  else if(await claim('black'))myColor='b';
+  else{msg.textContent='الغرفة دي مليانة، اختار كود تاني';roomRef=null;return;}
+  const snap=await roomRef.child('fen').once('value');
+  if(!snap.val())await roomRef.child('fen').set(new Chess().fen());
+  roomRef.child('fen').on('value',s=>{
+    if(s.val()&&s.val()!==game.fen()){game.load(s.val());selected=null;beep(520,.09);draw();}
+  });
+  draw();
+}
+function resetGame(){
+  game=new Chess();selected=null;
+  if(mode==='online'&&roomRef)roomRef.child('fen').set(game.fen());
+  draw();
+}
+setMode('bot');
+</script>
+</body>
+</html>
