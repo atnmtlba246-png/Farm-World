@@ -77,15 +77,25 @@ function beep(freq,dur){
   g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+dur);
   o.start(); o.stop(audioCtx.currentTime+dur);
 }
+function speak(text){
+  if(!soundOn) return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang='ar-EG';
+  u.rate=0.95;
+  u.pitch=0.8;
+  speechSynthesis.speak(u);
+}
 function playSound(move){
-  if(game.in_checkmate()){ beep(880,.25); setTimeout(()=>beep(1174,.35),180); }
+  if(move && move.captured){ speak('عنتيل المحلة'); }
+  else if(game.in_checkmate()){ beep(880,.25); setTimeout(()=>beep(1174,.35),180); }
   else if(game.in_check()) beep(990,.18);
-  else if(move && move.captured) beep(220,.15);
   else beep(520,.09);
 }
 function toggleSound(){
   soundOn=!soundOn;
   document.getElementById('soundBtn').textContent=soundOn?'🔊 شغال':'🔇 مقفول';
+  if(!soundOn) speechSynthesis.cancel();
   if(soundOn) beep(660,.1);
 }
 function toggleSettings(){
@@ -147,96 +157,3 @@ function tap(sq){
   }
   const piece=game.get(sq);
   selected=(piece&&piece.color===game.turn())?sq:null;
-  draw();
-}
-
-// ---------- البوت ----------
-const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
-function evaluate(){
-  let score=0;
-  game.board().flat().forEach(cell=>{
-    if(cell)score+=cell.color==='b'?VAL[cell.type]:-VAL[cell.type];
-  });
-  return score;
-}
-function minimax(depth,alpha,beta,maximizing){
-  if(depth===0||game.game_over()){
-    if(game.in_checkmate())return maximizing?-99999:99999;
-    return evaluate();
-  }
-  const moves=game.moves();
-  if(maximizing){
-    let best=-Infinity;
-    for(const m of moves){
-      game.move(m);
-      best=Math.max(best,minimax(depth-1,alpha,beta,false));
-      game.undo();
-      alpha=Math.max(alpha,best);
-      if(beta<=alpha)break;
-    }
-    return best;
-  }else{
-    let best=Infinity;
-    for(const m of moves){
-      game.move(m);
-      best=Math.min(best,minimax(depth-1,alpha,beta,true));
-      game.undo();
-      beta=Math.min(beta,best);
-      if(beta<=alpha)break;
-    }
-    return best;
-  }
-}
-function botMove(){
-  const moves=game.moves({verbose:true});
-  if(!moves.length)return;
-  let chosen;
-  if(document.getElementById('level').value==='easy'){
-    chosen=moves[Math.floor(Math.random()*moves.length)];
-  }else{
-    let best=-Infinity;
-    for(const m of moves){
-      game.move(m);
-      const score=minimax(2,-Infinity,Infinity,false);
-      game.undo();
-      if(score>best){best=score;chosen=m;}
-    }
-  }
-  const move=game.move({from:chosen.from,to:chosen.to,promotion:'q'});
-  playSound(move);
-  draw();
-}
-
-// ---------- الاونلاين ----------
-function claim(color){
-  return new Promise(resolve=>{
-    roomRef.child(color).transaction(cur=>{
-      if(cur===null||cur===myId)return myId;
-      return;
-    },(err,committed)=>resolve(committed));
-  });
-}
-async function joinRoom(){
-  const code=document.getElementById('room').value.trim();
-  if(!code){msg.textContent='اكتب كود غرفة الاول، اي رقم';return;}
-  roomRef=db.ref('chess/'+code);
-  if(await claim('white'))myColor='w';
-  else if(await claim('black'))myColor='b';
-  else{msg.textContent='الغرفة دي مليانة، اختار كود تاني';roomRef=null;return;}
-  const snap=await roomRef.child('fen').once('value');
-  if(!snap.val())await roomRef.child('fen').set(new Chess().fen());
-  roomRef.child('fen').on('value',s=>{
-    if(s.val()&&s.val()!==game.fen()){game.load(s.val());selected=null;beep(520,.09);draw();}
-  });
-  draw();
-}
-
-function resetGame(){
-  game=new Chess();selected=null;
-  if(mode==='online'&&roomRef)roomRef.child('fen').set(game.fen());
-  draw();
-}
-setMode('bot');
-</script>
-</body>
-</html>
