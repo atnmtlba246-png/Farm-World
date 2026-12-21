@@ -42,7 +42,9 @@ function attacked(s,sq,by){
  for(const j of jumps)if(ins(r+j[0],c+j[1])&&s.b[(r+j[0])*8+c+j[1]]===(by==='w'?'N':'n'))return 1;
  for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++)
   if((dr||dc)&&ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'K':'k'))return 1;
- const rays=[[[[-1,0],[1,0],[0,-1],[0,1]],'rq'],[[[-1,-1],[-1,1],[1,-1],[1,1]],'bq']];
+ const straight=[[-1,0],[1,0],[0,-1],[0,1]];
+ const diagonal=[[-1,-1],[-1,1],[1,-1],[1,1]];
+ const rays=[[straight,'rq'],[diagonal,'bq']];
  for(const ray of rays)for(const dir of ray[0]){
   let nr=r+dir[0],nc=c+dir[1];
   while(ins(nr,nc)){const p=s.b[nr*8+nc];
@@ -218,4 +220,10 @@ function setMode(m){mode=m;clearInterval(timer);
  msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';}
 function resetGame(){S=newS();sel=null;draw();if(mode==='online'&&room)push();}
 setMode('bot');
+setInterval(()=>{
+ if(mode==='bot'&&S&&S.turn==='b'){
+  if(legal(S).length)bot();
+  else draw();
+ }
+},1000);
 </script></body></html>
