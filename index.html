@@ -175,6 +175,7 @@ function minimax(s,d,a,b){
  return best;
 }
 function bot(){
+ if(mode!=='bot'||S.turn!=='b')return;
  const ms=legal(S);if(!ms.length)return;let chosen;
  if(document.getElementById('level').value==='easy')
   chosen=ms[Math.floor(Math.random()*ms.length)];
@@ -220,10 +221,4 @@ function setMode(m){mode=m;clearInterval(timer);
  msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';}
 function resetGame(){S=newS();sel=null;draw();if(mode==='online'&&room)push();}
 setMode('bot');
-setInterval(()=>{
- if(mode==='bot'&&S&&S.turn==='b'){
-  if(legal(S).length)bot();
-  else draw();
- }
-},1000);
 </script></body></html>
