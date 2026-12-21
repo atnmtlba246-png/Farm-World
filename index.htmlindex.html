@@ -42,7 +42,7 @@ function attacked(s,sq,by){
   if(ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'N':'n'))return 1;
  for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++)
   if((dr||dc)&&ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'K':'k'))return 1;
- const groups=[[[-1,0],[1,0],[0,-1],[0,1]function apply(s,m){
+ const groups=[[[-1,0],[1,0],[0,-1],[0,1],'rq'],[[-1,-1],[-1,1],[1function apply(s,m){
  const n={b:s.b.slice(),turn:s.turn==='w'?'b':'w',castle:s.castle,ep:m.dbl?(m.from+m.to)/2:-1};
  n.b[m.from]='.';n.b[m.to]=m.promo?(s.turn==='w'?'Q':'q'):m.piece;
  if(m.epCap)n.b[m.to+(s.turn==='w'?8:-8)]='.';
@@ -178,4 +178,4 @@ function setMode(m){mode=m;clearInterval(timer);
  msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';}
 function resetGame(){S=newS();sel=null;draw();if(mode==='online'&&room)push();}
 setMode('bot');
-</script></body></html>,'rq'],[[-1,-1],[-1,1],[1
+</script></body></html>
