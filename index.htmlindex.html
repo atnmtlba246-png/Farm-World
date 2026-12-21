@@ -1,1 +1,430 @@
 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>FarmWorld 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#91c8e8;font-family:Arial;color:white;touch-action:none}
+canvas{display:block}
+#top{
+ position:fixed;top:12px;left:12px;right:12px;
+ display:flex;justify-content:space-between;align-items:center;
+ pointer-events:none;z-index:5
+}
+.panel{
+ background:#142b22dc;border:1px solid #ffffff30;
+ border-radius:13px;padding:10px 14px;
+ box-shadow:0 4px 15px #0004
+}
+#logo{font-size:19px;font-weight:bold;color:#a9ff9c}
+#stats{font-size:12px;line-height:1.8;text-align:right}
+#bottom{
+ position:fixed;bottom:15px;left:0;right:0;
+ display:flex;justify-content:center;gap:9px;
+ z-index:5;pointer-events:none
+}
+button{
+ pointer-events:auto;border:1px solid #ffffff55;
+ background:#173b2c;color:white;border-radius:12px;
+ padding:12px 15px;font-weight:bold;font-size:13px;
+ box-shadow:0 4px 10px #0004
+}
+button:active{transform:scale(.95);background:#39884c}
+#hint{
+ position:fixed;bottom:75px;left:50%;transform:translateX(-50%);
+ background:#142b22cc;border-radius:20px;padding:8px 14px;
+ font-size:11px;white-space:nowrap;z-index:5
+}
+#loading{
+ position:fixed;inset:0;background:#193b2b;
+ display:flex;align-items:center;justify-content:center;
+ z-index:20;font-size:22px;font-weight:bold
+}
+</style>
+</head>
+<body>
+
+<div id="loading">🌱 جاري تجهيز عالم FarmWorld...</div>
+
+<div id="top">
+ <div class="panel" id="logo">🌾 FarmWorld 3D</div>
+ <div class="panel" id="stats">
+  💰 2500 عملة<br>
+  🌽 12 بذرة<br>
+  🐄 3 حيوانات
+ </div>
+</div>
+
+<div id="hint">اسحب لتدوير الكاميرا • إصبعان للتقريب والتبعيد</div>
+
+<div id="bottom">
+ <button onclick="resetCamera()">🎥 إعادة الكاميرا</button>
+ <button onclick="toggleNight()">🌙 الليل والنهار</button>
+ <button onclick="addTree()">🌳 زرع شجرة</button>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bd3f0);
+scene.fog = new THREE.Fog(0x9bd3f0,65,150);
+
+const camera = new THREE.PerspectiveCamera(
+ 45, innerWidth/innerHeight,0.1,300
+);
+camera.position.set(32,29,35);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,0,0);
+controls.enableDamping=true;
+controls.dampingFactor=.07;
+controls.minDistance=13;
+controls.maxDistance=85;
+controls.maxPolarAngle=Math.PI*.47;
+controls.minPolarAngle=.18;
+controls.enablePan=true;
+controls.panSpeed=.8;
+controls.rotateSpeed=.65;
+
+scene.add(new THREE.HemisphereLight(0xdaf2ff,0x52633a,2));
+
+const sun = new THREE.DirectionalLight(0xfff0d4,3);
+sun.position.set(-35,55,25);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.left=-65;
+sun.shadow.camera.right=65;
+sun.shadow.camera.top=65;
+sun.shadow.camera.bottom=-65;
+scene.add(sun);
+
+// Materials
+const mat=(color,roughness=.9)=>new THREE.MeshStandardMaterial({color,roughness});
+const grass=mat(0x579b43);
+const darkGrass=mat(0x397c36);
+const wood=mat(0x85502c);
+const roof=mat(0x873d32);
+const white=mat(0xf0e6cb);
+const stone=mat(0x858b83);
+const metal=mat(0x667b82);
+const waterMat=new THREE.MeshStandardMaterial({
+ color:0x229ec5,roughness:.2,metalness:.25,
+ transparent:true,opacity:.9
+});
+
+function box(x,y,z,sx,sy,sz,material,parent=scene){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),material);
+ m.position.set(x,y,z);
+ m.castShadow=true;m.receiveShadow=true;
+ parent.add(m);return m;
+}
+
+function sphere(x,y,z,r,material,parent=scene){
+ const m=new THREE.Mesh(new THREE.SphereGeometry(r,16,12),material);
+ m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
+}
+
+function cylinder(x,y,z,r1,r2,h,material,parent=scene){
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,16),material);
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+ parent.add(m);return m;
+}
+
+// Huge green terrain
+box(0,-.55,0,130,1,130,grass);
+
+// Terrain patches
+for(let i=0;i<35;i++){
+ const x=(Math.random()-.5)*115;
+ const z=(Math.random()-.5)*115;
+ const p=new THREE.Mesh(
+  new THREE.CircleGeometry(1+Math.random()*3,16),
+  mat(Math.random()>.5?0x62a94b:0x4d913d)
+ );
+ p.rotation.x=-Math.PI/2;
+ p.position.set(x,.005,z);
+ p.scale.set(1+Math.random()*2,1+Math.random()*2,1);
+ scene.add(p);
+}
+
+// Roads
+function road(x,z,w,h){
+ const r=box(x,.025,z,w,.06,h,mat(0xb7a27c));
+ for(let i=0;i<Math.floor(w/3);i++){
+  box(x-w/2+2+i*3,.065,z,.12,.02,h*.8,mat(0xd4c29e));
+ }
+}
+road(0,7,85,4);
+box(18,.04,-3,4,.07,35,mat(0xb7a27c));
+
+// Pond
+const pond=new THREE.Mesh(
+ new THREE.CircleGeometry(10,48),waterMat
+);
+pond.rotation.x=-Math.PI/2;
+pond.position.set(-30,.08,-20);
+scene.add(pond);
+
+const shore=new THREE.Mesh(
+ new THREE.RingGeometry(9.5,11,48),
+ mat(0xc2b88b)
+);
+shore.rotation.x=-Math.PI/2;
+shore.position.set(-30,.07,-20);
+scene.add(shore);
+
+// House
+function house(x,z){
+ const g=new THREE.Group();
+ g.position.set(x,0,z);
+ scene.add(g);
+
+ box(0,2,0,10,4,9,white,g);
+ box(0,4.3,0,11,.5,10,wood,g);
+
+ // Roof slopes
+ const a=box(-2.6,5.2,0,6,.35,11,roof,g);
+ a.rotation.z=-.55;
+ const b=box(2.6,5.2,0,6,.35,11,roof,g);
+ b.rotation.z=.55;
+
+ box(0,1.1,4.56,1.5,2.2,.15,wood,g);
+ box(-2,2.6,4.65,1.6,1.3,.15,mat(0x83c7df),g);
+ box(2,2.6,4.65,1.6,1.3,.15,mat(0x83c7df),g);
+
+ // Chimney
+ box(3.5,6.2,-2,1,3,1,stone,g);
+
+ return g;
+}
+house(0,-10);
+
+// Barn
+function barn(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ box(0,2,0,15,4,11,mat(0xb84c3d),g);
+ box(0,4.5,0,16,.5,12,wood,g);
+ const r1=box(-3.5,5.3,0,8,.4,13,roof,g);r1.rotation.z=-.55;
+ const r2=box(3.5,5.3,0,8,.4,13,roof,g);r2.rotation.z=.55;
+ box(0,1.8,5.56,5,3.6,.2,wood,g);
+ box(0,1.8,5.7,.2,3.6,.2,white,g);
+ return g;
+}
+barn(-22,8);
+
+// Factory
+function factory(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ box(0,3,0,17,6,13,mat(0xb5b7b2),g);
+ box(0,6.2,0,18,.5,14,metal,g);
+ box(-4,7.5,-2,1.4,3,1.4,stone,g);
+ box(4,8,-2,1.8,4,1.8,stone,g);
+ cylinder(4,11,-2,.9,.9,2,metal,g);
+ box(0,1,6.6,4,2,.2,mat(0x354c5b),g);
+ return g;
+}
+factory(29,-18);
+
+// Silos
+function silo(x,z){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ cylinder(0,4,0,3.3,3.3,8,metal,g);
+ const cap=new THREE.Mesh(new THREE.ConeGeometry(3.5,2,20),mat(0x8c999c));
+ cap.position.y=9;cap.castShadow=true;g.add(cap);
+ cylinder(0,.2,0,3.5,3.5,.4,stone,g);
+}
+silo(27,8);silo(36,8);
+
+// Crop fields
+function field(x,z){
+ box(x,.08,z,18,.15,13,mat(0x78522e));
+ for(let row=0;row<6;row++){
+  for(let col=0;col<12;col++){
+   const px=x-8+col*1.45;
+   const pz=z-5+row*1.8;
+   const plant=new THREE.Group();
+   plant.position.set(px,.2,pz);
+   const stem=cylinder(0,.5,0,.07,.09,1,mat(0x347c2c),plant);
+   for(let k=0;k<3;k++){
+    const leaf=sphere((k-1)*.17,.65,0,.23,mat(0x70b63f),plant);
+    leaf.scale.set(.7,1.5,.45);
+   }
+   scene.add(plant);
+  }
+ }
+}
+field(0,27);
+field(-25,30);
+field(28,30);
+
+// Trees
+function tree(x,z,scale=1){
+ const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);scene.add(g);
+ cylinder(0,1.4,0,.35,.45,2.8,wood,g);
+ sphere(0,3.3,0,1.6,mat(0x286b32),g);
+ sphere(-.8,3,0,1.1,mat(0x3e8838),g);
+ sphere(.8,3.1,.2,1.15,mat(0x4a983c),g);
+ sphere(0,4,.3,1.1,mat(0x347b34),g);
+}
+for(let i=0;i<45;i++){
+ const x=(Math.random()-.5)*105;
+ const z=(Math.random()-.5)*105;
+ if(Math.abs(x)<13 && Math.abs(z)<17)continue;
+ if(x<-18&&z<-8&&z>-33)continue;
+ tree(x,z,.7+Math.random()*.5);
+}
+
+// Fences
+function fence(x,z,length,alongX=true){
+ const count=Math.floor(length/2);
+ for(let i=0;i<=count;i++){
+  const px=alongX?x-length/2+i*2:x;
+  const pz=alongX?z:z-length/2+i*2;
+  box(px,.7,pz,.18,1.4,.18,wood);
+ }
+ for(let y of [.45,1.05]){
+  box(x,y,z,alongX?length:.16,.13,alongX?.16:length,wood);
+ }
+}
+fence(-22,15,24,true);
+fence(-22,15,18,false);
+
+// Animals
+const animals=[];
+function animal(x,z,color,type="cow"){
+ const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+ const bodymat=mat(color);
+ sphere(0,1.05,0,.85,bodymat,g).scale.set(1.25,.8,.75);
+ sphere(.8,1.45,.05,.4,bodymat,g);
+ sphere(1.05,1.5,.08,.12,mat(0x222222),g);
+ sphere(.85,1.72,.1,.09,white,g);
+ sphere(.87,1.73,.12,.035,mat(0x111111),g);
+ for(let lx of [-.48,.48]){
+  for(let lz of [-.4,.4]){
+   box(lx,.48,lz,.18,.95,.18,bodymat,g);
+  }
+ }
+ if(type==="cow"){
+  sphere(-.2,1.55,.55,.25,white,g);
+  sphere(.3,1.2,-.58,.3,white,g);
+ }
+ if(type==="sheep"){
+  for(let i=0;i<7;i++){
+   sphere((Math.random()-.5)*1.2,1.5+(Math.random()-.5)*.3,
+   (Math.random()-.5)*.8,.38,white,g);
+  }
+ }
+ animals.push({g,phase:Math.random()*6});
+}
+animal(-23,8,0xf0e9d8,"cow");
+animal(-18,11,0xeee4d0,"cow");
+animal(-25,12,0xeeeeee,"sheep");
+animal(-19,17,0xd4a76b,"sheep");
+animal(-15,13,0xf5e4a8,"chicken");
+
+// Chicken coop
+box(-11,.8,20,7,1.6,6,mat(0xe1c9a0));
+const coopRoof=box(-11,1.8,20,8,.3,7,roof);
+coopRoof.rotation.z=.1;
+
+// Clouds
+const clouds=[];
+for(let i=0;i<8;i++){
+ const g=new THREE.Group();
+ const x=(Math.random()-.5)*100;
+ const z=(Math.random()-.5)*100;
+ g.position.set(x,24+Math.random()*10,z);
+ for(let j=0;j<5;j++){
+  sphere((j-2)*1.4,Math.random(),0,1.6,mat(0xffffff),g);
+ }
+ scene.add(g);clouds.push(g);
+}
+
+// Decorative rocks
+for(let i=0;i<35;i++){
+ const x=(Math.random()-.5)*100,z=(Math.random()-.5)*100;
+ const rock=new THREE.Mesh(
+  new THREE.DodecahedronGeometry(.4+Math.random()*.5,0),
+  stone
+ );
+ rock.position.set(x,.3,z);
+ rock.rotation.set(Math.random(),Math.random(),Math.random());
+ rock.castShadow=true;scene.add(rock);
+}
+
+// Camera and actions
+window.resetCamera=()=>{
+ camera.position.set(32,29,35);
+ controls.target.set(0,0,0);
+ controls.update();
+};
+
+let night=false;
+window.toggleNight=()=>{
+ night=!night;
+ const target=night?0x101d38:0x9bd3f0;
+ scene.background.setHex(target);
+ scene.fog.color.setHex(target);
+ sun.intensity=night?.35:3;
+ scene.traverse(o=>{
+  if(o.isMesh && o.material===waterMat){
+   waterMat.color.setHex(night?0x102d55:0x229ec5);
+  }
+ });
+};
+
+window.addTree=()=>{
+ const x=(Math.random()-.5)*55;
+ const z=(Math.random()-.5)*55;
+ tree(x,z,.9);
+};
+
+let clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const t=clock.getElapsedTime();
+ animals.forEach((a,i)=>{
+  a.g.position.x+=Math.sin(t*.5+a.phase)*.003;
+  a.g.rotation.y=Math.sin(t*.6+a.phase)*.12;
+ });
+ clouds.forEach((c,i)=>{c.position.x+=.003;if(c.position.x>65)c.position.x=-65});
+ controls.update();
+ renderer.render(scene,camera);
+}
+animate();
+
+window.addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+document.getElementById("loading").style.display="none";
+</script>
+</body>
+</html>
+
