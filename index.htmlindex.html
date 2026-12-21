@@ -17,153 +17,205 @@ button{background:#81b64c;color:#fff;font-weight:bold}
 <button onclick="setMode('online')">🌐 اونلاين</button>
 <button onclick="setMode('bot')">🤖 ضد بوت</button>
 <button class="gray" id="soundBtn" onclick="toggleSound()">🔊 الصوت</button>
-<select id="level">
-<option value="easy">😊 ساهل</option>
-<option value="hard">😈 صعب</option>
-</select>
+<select id="level"><option value="easy">😊 ساهل</option><option value="hard">😈 صعب</option></select>
 <div id="onlineBox" style="display:none">
 <input id="room" placeholder="كود الغرفة">
-<button onclick="joinRoom()">ادخل الغرفة</button>
-</div>
+<button onclick="joinRoom()">ادخل الغرفة</button></div>
 <div><button class="gray" onclick="resetGame()">لعبة جديدة</button></div>
 <div id="board"></div>
 <script>
 const START='rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR';
 const GLYPH={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const DB='https://kish-y-default-rtdb.firebaseio.com';
-let S,sel=null,my='w',mode='bot';
-let sound=true,room=null,timer=null;
-const boardEl=document.getElementById('board');
-const msg=document.getElementById('msg');
-let myId=localStorage.getItem('chessId');
-if(!myId){
- myId='p'+Math.random().toString(36).slice(2,9);
- localStorage.setItem('chessId',myId);
-}
+let S,sel=null,my='w',mode='bot',sound=true,room=null,timer=null;
+const boardEl=document.getElementById('board'),msg=document.getElementById('msg');
+let myId=localStorage.getItem('chessId')||'p'+Math.random().toString(36).slice(2,9);
+localStorage.setItem('chessId',myId);
 const newS=()=>({b:START.split(''),turn:'w',castle:'KQkq',ep:-1});
-const col=p=>p==='.'?null:(p===p.toUpperCase()?'w':'b');
+const col=p=>p==='.'?null:p===p.toUpperCase()?'w':'b';
 const ins=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
 const count=b=>b.filter(p=>p!=='.').length;
 function attacked(s,sq,by){
- const r=Math.floor(sq/8),c=sq%8;
- const pr=by==='w'?r+1:r-1;
- const pawn=by==='w'?'P':'p';
- for(const dc of[-1,1]){
-  if(ins(pr,c+dc)&&s.b[pr*8+c+dc]===pawn)return 1;
- }
- const knight=by==='w'?'N':'n';
- const jumps=[[-2,-1],[-2,1],[-1,-2],[-1,2],
-               [1,-2],[1,2],[2,-1],[2,1]];
- for(const j of jumps){
-  const nr=r+j[0],nc=c+j[1];
-  if(ins(nr,nc)&&s.b[nr*8+nc]===knight)return 1;
- }
- const king=by==='w'?'K':'k';
- for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++){
-  if(!dr&&!dc)continue;
-  if(ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===king)return 1;
- }
- const straight=[[-1,0],[1,0],[0,-1],[0,1]];
- const diagonal=[[-1,-1],[-1,1],[1,-1],[1,1]];
- const rays=[[straight,'rq'],[diagonal,'bq']];
- for(const ray of rays){
-  for(const dir of ray[0]){
-   let nr=r+dir[0],nc=c+dir[1];
-   while(ins(nr,nc)){
-    const p=s.b[nr*8+nc];
-    if(p!=='.'){
-     if(col(p)===by&&ray[1].includes(p.toLowerCase()))return 1;
-     break;
-    }
-    nr+=dir[0];nc+=dir[1];
-   }
-  }
- }
+ const r=Math.floor(sq/8),c=sq%8,pr=by==='w'?r+1:r-1;
+ for(const dc of[-1,1])if(ins(pr,c+dc)&&s.b[pr*8+c+dc]===(by==='w'?'P':'p'))return 1;
+ const jumps=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+ for(const j of jumps)if(ins(r+j[0],c+j[1])&&s.b[(r+j[0])*8+c+j[1]]===(by==='w'?'N':'n'))return 1;
+ for(let dr=-1;dr<2;dr++)for(let dc=-1;dc<2;dc++)
+  if((dr||dc)&&ins(r+dr,c+dc)&&s.b[(r+dr)*8+c+dc]===(by==='w'?'K':'k'))return 1;
+ const rays=[[[[-1,0],[1,0],[0,-1],[0,1]],'rq'],[[[-1,-1],[-1,1],[1,-1],[1,1]],'bq']];
+ for(const ray of rays)for(const dir of ray[0]){
+  let nr=r+dir[0],nc=c+dir[1];
+  while(ins(nr,nc)){const p=s.b[nr*8+nc];
+   if(p!=='.'){if(col(p)===by&&ray[1].includes(p.toLowerCase()))return 1;break;}
+   nr+=dir[0];nc+=dir[1];}}
  return 0;
-}function pseudo(s){
+}
+function pseudo(s){
  const ms=[],me=s.turn;
- for(let i=0;i<64;i++){
-  const p=s.b[i];
+ for(let i=0;i<64;i++){const p=s.b[i];
   if(p==='.'||col(p)!==me)continue;
   const r=Math.floor(i/8),c=i%8,t=p.toLowerCase();
-  const add=(to,x)=>ms.push(Object.assign(
-   {from:i,to:to,piece:p,captured:s.b[to]},x));
+  const add=(to,x)=>ms.push(Object.assign({from:i,to:to,piece:p,captured:s.b[to]},x));
   if(t==='p'){
-   const d=me==='w'?-1:1;
-   const last=me==='w'?0:7;
-   const one=(r+d)*8+c;
-   if(ins(r+d,c)&&s.b[one]==='.'){
-    add(one,{promo:r+d===last});
-    const two=(r+2*d)*8+c;
-    if(r===(me==='w'?6:1)&&s.b[two]==='.')
-     add(two,{dbl:1});
-   }
-   for(const dc of[-1,1]){
-    if(!ins(r+d,c+dc))continue;
-    const to=(r+d)*8+c+dc;
-    if(s.b[to]!=='.'&&col(s.b[to])!==me)
-     add(to,{promo:r+d===last});
-    else if(to===s.ep)
-     add(to,{epCap:1,captured:'p'});
-   }
+   const d=me==='w'?-1:1,last=me==='w'?0:7,one=(r+d)*8+c;
+   if(ins(r+d,c)&&s.b[one]==='.'){add(one,{promo:r+d===last});
+    if(r===(me==='w'?6:1)&&s.b[(r+2*d)*8+c]==='.')add((r+2*d)*8+c,{dbl:1});}
+   for(const dc of[-1,1]){if(!ins(r+d,c+dc))continue;const to=(r+d)*8+c+dc;
+    if(s.b[to]!=='.'&&col(s.b[to])!==me)add(to,{promo:r+d===last});
+    else if(to===s.ep)add(to,{epCap:1,captured:'p'});}
   }else if(t==='n'||t==='k'){
-   let steps;
-   if(t==='n')steps=[[-2,-1],[-2,1],[-1,-2],[-1,2],
-                     [1,-2],[1,2],[2,-1],[2,1]];
-   else steps=[[-1,-1],[-1,0],[-1,1],[0,-1],
-               [0,1],[1,-1],[1,0],[1,1]];
-   for(const st of steps){
-    const nr=r+st[0],nc=c+st[1];
-    if(!ins(nr,nc))continue;
-    const to=nr*8+nc;
-    if(s.b[to]==='.'||col(s.b[to])!==me)add(to);
-   }
-   if(t==='k'){
-    const en=me==='wfunction draw(){
+   const steps=t==='n'?[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]
+    :[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+   for(const st of steps){if(!ins(r+st[0],c+st[1]))continue;const to=(r+st[0])*8+c+st[1];
+    if(s.b[to]==='.'||col(s.b[to])!==me)add(to);}
+   if(t==='k'){const en=me==='w'?'b':'w',h=me==='w'?60:4;
+    if(i===h&&!attacked(s,h,en)){
+     if(s.castle.includes(me==='w'?'K':'k')&&s.b[h+1]==='.'&&s.b[h+2]==='.'&&!attacked(s,h+1,en)&&!attacked(s,h+2,en))add(h+2,{castle:'K'});
+     if(s.castle.includes(me==='w'?'Q':'q')&&s.b[h-1]==='.'&&s.b[h-2]==='.'&&s.b[h-3]==='.'&&!attacked(s,h-1,en)&&!attacked(s,h-2,en))add(h-2,{castle:'Q'});}}
+  }else{
+   let dirs=[];
+   if(t!=='b')dirs=dirs.concat([[-1,0],[1,0],[0,-1],[0,1]]);
+   if(t!=='r')dirs=dirs.concat([[-1,-1],[-1,1],[1,-1],[1,1]]);
+   for(const dir of dirs){let nr=r+dir[0],nc=c+dir[1];
+    while(ins(nr,nc)){const to=nr*8+nc;
+     if(s.b[to]==='.')add(to);
+     else{if(col(s.b[to])!==me)add(to);break;}
+     nr+=dir[0];nc+=dir[1];}}
+  }}
+ return ms;
+}
+function apply(s,m){
+ const n={b:s.b.slice(),turn:s.turn==='w'?'b':'w',castle:s.castle,ep:m.dbl?(m.from+m.to)/2:-1};
+ n.b[m.from]='.';n.b[m.to]=m.promo?(s.turn==='w'?'Q':'q'):m.piece;
+ if(m.epCap)n.b[m.to+(s.turn==='w'?8:-8)]='.';
+ const h=s.turn==='w'?60:4;
+ if(m.castle==='K'){n.b[h+1]=n.b[h+3];n.b[h+3]='.';}
+ if(m.castle==='Q'){n.b[h-1]=n.b[h-4];n.b[h-4]='.';}
+ if(m.piece==='K')n.castle=n.castle.replace('K','').replace('Q','');
+ if(m.piece==='k')n.castle=n.castle.replace('k','').replace('q','');
+ const rh={63:'K',56:'Q',7:'k',0:'q'};
+ if(rh[m.from])n.castle=n.castle.replace(rh[m.from],'');
+ if(rh[m.to])n.castle=n.castle.replace(rh[m.to],'');
+ return n;
+}
+const legal=s=>pseudo(s).filter(m=>{const n=apply(s,m);
+ return!attacked(n,n.b.indexOf(s.turn==='w'?'K':'k'),n.turn);});
+const check=s=>attacked(s,s.b.indexOf(s.turn==='w'?'K':'k'),s.turn==='w'?'b':'w');
+function beep(f){if(!sound)return;try{
+ if(!beep.ctx)beep.ctx=new(window.AudioContext||window.webkitAudioContext)();
+ const ctx=beep.ctx,o=ctx.createOscillator(),g=ctx.createGain();
+ o.frequency.value=f;o.connect(g);g.connect(ctx.destination);
+ g.gain.setValueAtTime(.18,ctx.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);
+ o.start();o.stop(ctx.currentTime+.12);}catch(e){}}
+function antilVoice(){
+ const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ar'));
+ return vs.find(v=>/male|hamed|naayf|shakir|tarik|maged/i.test(v.name))
+  ||vs.find(v=>!/female|salma|amira|hoda|zeina|laila/i.test(v.name))||vs[0];
+}
+function play(m){
+ if(m.captured&&m.captured!=='.'){
+  setTimeout(()=>{msg.textContent='عنتيل المحلة 🔥';},60);
+  setTimeout(draw,1400);
+  if(sound)try{
+   speechSynthesis.cancel();speechSynthesis.resume();
+   const u=new SpeechSynthesisUtterance('عنتيل المحلة');
+   u.lang='ar-EG';u.rate=.9;u.pitch=.45;u.volume=1;
+   const v=antilVoice();if(v)u.voice=v;
+   speechSynthesis.speak(u);
+  }catch(e){}
+ }else beep(check(S)?990:520);
+}
+function toggleSound(){sound=!sound;
+ document.getElementById('soundBtn').textContent=sound?'🔊 الصوت':'🔇 الصوت';
+ if(sound)play({captured:'p'});
+ else if(window.speechSynthesis)speechSynthesis.cancel();}
+if(window.speechSynthesis){speechSynthesis.getVoices();
+ speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();}
+function draw(){
  boardEl.innerHTML='';
- let hints=[];
- if(sel!==null)
-  hints=legal(S).filter(m=>m.from===sel).map(m=>m.to);
- const order=[...Array(64).keys()];
- if(my==='b')order.reverse();
+ const hints=sel===null?[]:legal(S).filter(m=>m.from===sel).map(m=>m.to);
+ const order=[...Array(64).keys()];if(my==='b')order.reverse();
  for(const i of order){
-  const r=Math.floor(i/8),c=i%8,p=S.b[i];
-  const d=document.createElement('div');
+  const r=Math.floor(i/8),c=i%8,p=S.b[i],d=document.createElement('div');
   d.className='sq '+((r+c)%2?'dark':'light');
   if(i===sel)d.classList.add('sel');
   if(hints.includes(i))d.classList.add('hint');
-  if(p!=='.'){
-   d.textContent=GLYPH[p.toLowerCase()];
+  if(p!=='.'){d.textContent=GLYPH[p.toLowerCase()];
    d.style.color=col(p)==='w'?'#fff':'#000';
-   d.style.textShadow=
-    col(p)==='w'?'0 0 3px #000':'0 0 3px #fff';
-  }
-  d.onclick=()=>tap(i);
-  boardEl.appendChild(d);
- }
- if(!legal(S).length){
-  msg.textContent=check(S)
-   ?'كش مات! '+(S.turn==='w'?'الأسود':'الأبيض')+' كسب 🏆'
-   :'تعادل 🤝';
- }else if(mode==='bot'){
-  msg.textContent=(check(S)?'كش! ':'')
-   +(S.turn==='w'?'دورك ♙':'البوت بيفكر 🤖');
- }else if(room){
-  msg.textContent=(check(S)?'كش! ':'')
-   +'دور '+(S.turn==='w'?'الأبيض':'الأسود')
-   +' | انت '+(my==='w'?'الأبيض':'الأسود');
- }
+   d.style.textShadow=col(p)==='w'?'0 0 3px #000':'0 0 3px #fff';}
+  d.onclick=()=>tap(i);boardEl.appendChild(d);}
+ if(!legal(S).length)msg.textContent=check(S)?'كش مات! '+(S.turn==='w'?'الأسود':'الأبيض')+' كسب 🏆':'تعادل 🤝';
+ else if(mode==='bot')msg.textContent=(check(S)?'كش! ':'')+(S.turn==='w'?'دورك ♙':'البوت بيفكر 🤖');
+ else if(room)msg.textContent=(check(S)?'كش! ':'')+'دور '+(S.turn==='w'?'الأبيض':'الأسود')+' | انت '+(my==='w'?'الأبيض':'الأسود');
 }
 function tap(i){
- if(mode==='online'&&!room){
-  msg.textContent='ادخل غرفة الاول';return;
- }
- if(S.turn!==my){
-  msg.textContent='استنى دورك ⏳';return;
- }
+ if(mode==='online'&&!room){msg.textContent='ادخل غرفة الاول';return;}
+ if(S.turn!==my){msg.textContent='استنى دورك ⏳';return;}
  if(sel!==null){
-  const m=legal(S).find(x=>x.from===sel&&x.to===i);
-  sel=null;
-  if(m){
-   S=apply(S,m);play(m);draw();
-   if(mode==='online')push
+  const m=legal(S).find(x=>x.from===sel&&x.to===i);sel=null;
+  if(m){S=apply(S,m);play(m);draw();
+   if(mode==='online')push();
+   if(mode==='bot'&&legal(S).length)setTimeout(bot,500);
+   return;}}
+ sel=S.b[i]!=='.'&&col(S.b[i])===S.turn?i:null;draw();
+}
+const VAL={p:100,n:320,b:330,r:500,q:900,k:20000};
+const ev=s=>s.b.reduce((a,p)=>p==='.'?a:a+(col(p)==='b'?VAL[p.toLowerCase()]:-VAL[p.toLowerCase()]),0);
+function minimax(s,d,a,b){
+ const ms=legal(s);
+ if(!d||!ms.length)return!ms.length&&check(s)?(s.turn==='b'?-99999:99999):ev(s);
+ if(s.turn==='b'){let best=-1e9;
+  for(const m of ms){best=Math.max(best,minimax(apply(s,m),d-1,a,b));a=Math.max(a,best);if(b<=a)break;}
+  return best;}
+ let best=1e9;
+ for(const m of ms){best=Math.min(best,minimax(apply(s,m),d-1,a,b));b=Math.min(b,best);if(b<=a)break;}
+ return best;
+}
+function bot(){
+ const ms=legal(S);if(!ms.length)return;let chosen;
+ if(document.getElementById('level').value==='easy')
+  chosen=ms[Math.floor(Math.random()*ms.length)];
+ else{let best=-1e9;
+  for(const m of ms){const sc=minimax(apply(S,m),2,-1e9,1e9);
+   if(sc>best){best=sc;chosen=m;}}}
+ S=apply(S,chosen);play(chosen);draw();
+}
+const ser=s=>({b:s.b.join(''),turn:s.turn,castle:s.castle,ep:s.ep});
+const deser=o=>({b:o.b.split(''),turn:o.turn,castle:o.castle||'',ep:o.ep});
+const get=p=>fetch(DB+p+'.json').then(r=>r.json());
+const put=(p,v)=>fetch(DB+p+'.json',{method:'PUT',body:JSON.stringify(v)});
+async function push(){try{await put('/chess/'+room+'/state',ser(S));}catch(e){}}
+async function joinRoom(){
+ const code=document.getElementById('room').value.trim();
+ if(!code){msg.textContent='اكتب كود الغرفة';return;}
+ msg.textContent='بيتصل...';
+ try{
+  const w=await get('/chess/'+code+'/white');
+  if(w===null||w===myId){await put('/chess/'+code+'/white',myId);my='w';}
+  else{const bl=await get('/chess/'+code+'/black');
+   if(bl===null||bl===myId){await put('/chess/'+code+'/black',myId);my='b';}
+   else{msg.textContent='الغرفة مليانة، اختار كود تاني';return;}}
+  room=code;
+  const saved=await get('/chess/'+code+'/state');
+  if(saved)S=deser(saved);else{S=newS();await push();}
+  draw();clearInterval(timer);
+  timer=setInterval(async()=>{
+   if(S.turn===my)return;
+   try{const s=await get('/chess/'+room+'/state');
+    if(s&&s.b!==S.b.join('')){
+     const captured=count(s.b.split(''))<count(S.b);
+     S=deser(s);sel=null;draw();
+     play({captured:captured?'p':'.'});
+    }}catch(e){}
+  },1500);
+ }catch(e){msg.textContent='معرفش يتصل، شغل النت';}
+}
+function setMode(m){mode=m;clearInterval(timer);
+ document.getElementById('onlineBox').style.display=m==='online'?'block':'none';
+ if(m==='bot'){my='w';room=null;}
+ S=newS();sel=null;draw();
+ msg.textContent=m==='bot'?'انت الأبيض، العب ضد البوت 🤖':'اكتب كود الغرفة وادخل 🌐';}
+function resetGame(){S=newS();sel=null;draw();if(mode==='online'&&room)push();}
+setMode('bot');
+</script></body></html>
