@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>شطرنج</title>
+<title>شطرنج يوسف</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -21,7 +21,7 @@ input{width:130px;text-align:center}
 </style>
 </head>
 <body>
-<div id="msg">دور الأبيض ♙</div>
+<div id="msg">اكتب كود غرفة ودوس العب اونلاين</div>
 <div>
 <input id="room" placeholder="كود الغرفة">
 <button onclick="joinRoom()">العب اونلاين</button>
@@ -30,24 +30,21 @@ input{width:130px;text-align:center}
 <div id="board"></div>
 
 <script>
-// ===== حط بيانات Firebase بتاعتك هنا =====
 const firebaseConfig = {
-  apiKey: "حط_بياناتك_هنا",
-  authDomain: "حط_بياناتك_هنا",
-  databaseURL: "حط_بياناتك_هنا",
-  projectId: "حط_بياناتك_هنا"
+  apiKey: "AIzaSyCirrDqoKulyD2jTYiClczUdBGGsS-hgHo",
+  authDomain: "kish-y.firebaseapp.com",
+  databaseURL: "https://kish-y-default-rtdb.firebaseio.com",
+  projectId: "kish-y",
+  storageBucket: "kish-y.firebasestorage.app",
+  messagingSenderId: "397286024764",
+  appId: "1:397286024764:web:305e7a41d2194345230539"
 };
-// =========================================
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
 
 const PIECES={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 let game=new Chess(), selected=null, myColor=null, roomRef=null;
 const boardEl=document.getElementById('board'), msg=document.getElementById('msg');
-
-let db=null;
-if(!firebaseConfig.apiKey.includes('حط')){
-  firebase.initializeApp(firebaseConfig);
-  db=firebase.database();
-}
 
 function draw(){
   boardEl.innerHTML='';
@@ -74,19 +71,16 @@ function draw(){
   });
   if(game.in_checkmate()) msg.textContent='كش مات! '+(game.turn()==='w'?'الأسود':'الأبيض')+' كسب 🏆';
   else if(game.in_draw()) msg.textContent='تعادل 🤝';
-  else msg.textContent=(game.in_check()?'كش! ':'')+'دور '+(game.turn()==='w'?'الأبيض ♙':'الأسود ♟')
-       +(myColor?' | انت '+(myColor==='w'?'الأبيض':'الأسود'):'');
+  else if(myColor) msg.textContent=(game.in_check()?'كش! ':'')+'دور '+(game.turn()==='w'?'الأبيض ♙':'الأسود ♟')+' | انت '+(myColor==='w'?'الأبيض':'الأسود');
 }
 
 function tap(sq){
-  if(myColor && game.turn()!==myColor){ msg.textContent='استنى دور صاحبك ⏳'; return; }
+  if(!myColor){ msg.textContent='ادخل غرفة الاول'; return; }
+  if(game.turn()!==myColor){ msg.textContent='استنى دور صاحبك ⏳'; return; }
   if(selected){
     const move=game.move({from:selected,to:sq,promotion:'q'});
     selected=null;
-    if(move){
-      if(roomRef) roomRef.child('fen').set(game.fen());
-      draw(); return;
-    }
+    if(move){ roomRef.child('fen').set(game.fen()); draw(); return; }
   }
   const piece=game.get(sq);
   selected = (piece && piece.color===game.turn()) ? sq : null;
@@ -96,16 +90,14 @@ function tap(sq){
 function joinRoom(){
   const code=document.getElementById('room').value.trim();
   if(!code){ msg.textContent='اكتب كود غرفة الاول، اي رقم'; return; }
-  if(!db){ msg.textContent='لسه محطتش بيانات Firebase، شغالة على نفس الموبايل بس'; return; }
   roomRef=db.ref('chess/'+code);
   roomRef.transaction(room=>{
     if(!room) return {fen:new Chess().fen(), players:1};
     if(room.players<2) room.players++;
     return room;
   },(err,committed,snap)=>{
-    const room=snap.val();
-    myColor = room.players===1 ? 'w' : 'b';
-    msg.textContent = myColor==='w' ? 'انت الأبيض، ابعت الكود لصاحبك' : 'انت الأسود، العب!';
+    if(err){ msg.textContent='حصلت مشكلة في الاتصال'; return; }
+    myColor = snap.val().players===1 ? 'w' : 'b';
     roomRef.child('fen').on('value',s=>{
       if(s.val()){ game.load(s.val()); selected=null; draw(); }
     });
