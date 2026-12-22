@@ -110,30 +110,17 @@ function beep(f){if(!sound)return;try{
  g.gain.setValueAtTime(.18,ctx.currentTime);
  g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.12);
  o.start();o.stop(ctx.currentTime+.12);}catch(e){}}
-function antilVoice(){
- const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ar'));
- return vs.find(v=>/male|hamed|naayf|shakir|tarik|maged/i.test(v.name))
-  ||vs.find(v=>!/female|salma|amira|hoda|zeina|laila/i.test(v.name))||vs[0];
-}
+const antilAudio=new Audio('https://translate.google.com/translate_tts?ie=UTF-8&tl=ar&client=tw-ob&q='+encodeURIComponent('عنتيل المحلة'));
 function play(m){
  if(m.captured&&m.captured!=='.'){
   setTimeout(()=>{msg.textContent='عنتيل المحلة 🔥';},60);
   setTimeout(draw,1400);
-  if(sound)try{
-   speechSynthesis.cancel();speechSynthesis.resume();
-   const u=new SpeechSynthesisUtterance('عنتيل المحلة');
-   u.lang='ar-EG';u.rate=.9;u.pitch=.45;u.volume=1;
-   const v=antilVoice();if(v)u.voice=v;
-   speechSynthesis.speak(u);
-  }catch(e){}
+  if(sound){antilAudio.currentTime=0;antilAudio.play().catch(()=>{});}
  }else beep(check(S)?990:520);
 }
 function toggleSound(){sound=!sound;
  document.getElementById('soundBtn').textContent=sound?'🔊 الصوت':'🔇 الصوت';
- if(sound)play({captured:'p'});
- else if(window.speechSynthesis)speechSynthesis.cancel();}
-if(window.speechSynthesis){speechSynthesis.getVoices();
- speechSynthesis.onvoiceschanged=()=>speechSynthesis.getVoices();}
+ if(sound)play({captured:'p'});else antilAudio.pause();}
 function draw(){
  boardEl.innerHTML='';
  const hints=sel===null?[]:legal(S).filter(m=>m.from===sel).map(m=>m.to);
